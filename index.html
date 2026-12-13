@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>NightVision Pro — Low-Light Camera</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      background: #030705;
+      color: #d7ffe4;
+      font-family: system-ui, -apple-system, sans-serif;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 14px;
+      background: #07120c;
+      border-bottom: 1px solid #133822;
+      z-index: 10;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: 0.4px;
+      color: #39ff88;
+    }
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #39ff88;
+      box-shadow: 0 0 8px #39ff88;
+    }
+    .status-badge {
+      font-size: 11px;
+      padding: 4px 8px;
+      border-radius: 99px;
+      background: #0d2618;
+      border: 1px solid #1f5c39;
+      color: #8fffb8;
+    }
+    .viewport {
+      position: relative;
+      flex: 1;
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    video {
+      display: none;
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .hud-overlay {
+      position: absolute;
+      inset: 12px;
+      pointer-events: none;
+      border: 1px solid rgba(57, 255, 136, 0.25);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 10px;
+    }
+    .hud-top, .hud-bottom {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      font-family: monospace;
+      color: rgba(143, 255, 184, 0.85);
+      text-shadow: 0 1px 3px #000;
+    }
+    .crosshair {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 44px;
+      height: 44px;
+      transform: translate(-50%, -50%);
+      border: 1px solid rgba(57, 255, 136, 0.45);
+      border-radius: 50%;
+    }
+    .crosshair::before, .crosshair::after {
+      content: "";
+      position: absolute;
+      background: rgba(57, 255, 136, 0.55);
+    }
+    .crosshair::before {
+      top: 50%;
+      left: -8px;
+      right: -8px;
+      height: 1px;
+    }
+    .crosshair::after {
+      left: 50%;
+      top: -8px;
+      bottom: -8px;
+      width: 1px;
+    }
+    .start-box {
+      position: absolute;
+      z-index: 5;
+      text-align: center;
+      padding: 20px;
+      background: rgba(5, 15, 9, 0.9);
+      border: 1px solid #1e5937;
+      border-radius: 16px;
+      max-width: 88%;
+    }
+    .start-box p {
+      font-size: 13px;
+      color: #a9e8c1;
+      margin-bottom: 14px;
+      line-height: 1.5;
+    }
+    .btn-primary {
+      background: #19c964;
+      color: #021208;
+      border: none;
+      padding: 12px 20px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .controls {
+      background: #07120c;
+      border-top: 1px solid #133822;
+      padding: 10px 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .slider-row {
+      display: grid;
+      grid-template-columns: 74px 1fr 40px;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+    }
+    .slider-row input[type="range"] {
+      width: 100%;
+      accent-color: #29e87a;
+    }
+    .btn-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+    .ctrl-btn {
+      background: #0d2417;
+      color: #c9ffe0;
+      border: 1px solid #1d5234;
+      border-radius: 8px;
+      padding: 9px 4px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+    }
+    .ctrl-btn.active {
+      background: #19c964;
+      color: #03140a;
+      border-color: #39ff88;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <span class="dot"></span>
+    <span>NIGHTVISION PRO</span>
+  </div>
+  <div class="status-badge" id="statusText">ক্যামেরা বন্ধ</div>
+</header>
+
+<div class="viewport">
+  <video id="video" playsinline autoplay muted></video>
+  <canvas id="canvas"></canvas>
+
+  <div class="hud-overlay">
+    <div class="hud-top">
+      <span id="modeHud">MODE: GREEN NV</span>
+      <span id="fpsHud">FPS: 0</span>
+    </div>
+    <div class="crosshair"></div>
+    <div class="hud-bottom">
+      <span id="gainHud">GAIN: 3.5x</span>
+      <span id="boostHud">ACCUM: 4F</span>
+    </div>
+  </div>
+
+  <div class="start-box" id="startBox">
+    <p>কম আলোতে দৃশ্য স্পষ্ট করতে রিয়ার ক্যামেরা চালু করুন। প্রয়োজনে নিচের স্লাইডার দিয়ে আলো (Gain) ও ফ্রেম বুস্ট বাড়িয়ে নিন।</p>
+    <button class="btn-primary" id="startBtn">ক্যামেরা চালু করুন</button>
+  </div>
+</div>
+
+<div class="controls">
+  <div class="slider-row">
+    <span>আলো বুস্ট</span>
+    <input type="range" id="gainSlider" min="1" max="8" step="0.5" value="3.5" />
+    <span id="gainVal">3.5x</span>
+  </div>
+  <div class="slider-row">
+    <span>গামা / গ্লো</span>
+    <input type="range" id="gammaSlider" min="0.4" max="2.2" step="0.1" value="0.65" />
+    <span id="gammaVal">0.65</span>
+  </div>
+  <div class="slider-row">
+    <span>ফ্রেম বুস্ট</span>
+    <input type="range" id="accumSlider" min="1" max="8" step="1" value="4" />
+    <span id="accumVal">4x</span>
+  </div>
+
+  <div class="btn-grid">
+    <button class="ctrl-btn active" id="modeGreen">গ্রিন NV</button>
+    <button class="ctrl-btn" id="modeMono">হাই-কনট্রাস্ট</button>
+    <button class="ctrl-btn" id="torchBtn">টর্চ: OFF</button>
+    <button class="ctrl-btn" id="snapBtn">ফটো সেভ</button>
+  </div>
+</div>
+
+<script>
+  const video = document.getElementById('video');
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+  const startBox = document.getElementById('startBox');
+  const startBtn = document.getElementById('startBtn');
+  const statusText = document.getElementById('statusText');
+
+  const gainSlider = document.getElementById('gainSlider');
+  const gammaSlider = document.getElementById('gammaSlider');
+  const accumSlider = document.getElementById('accumSlider');
+
+  const gainVal = document.getElementById('gainVal');
+  const gammaVal = document.getElementById('gammaVal');
+  const accumVal = document.getElementById('accumVal');
+
+  const modeHud = document.getElementById('modeHud');
+  const fpsHud = document.getElementById('fpsHud');
+  const gainHud = document.getElementById('gainHud');
+  const boostHud = document.getElementById('boostHud');
+
+  const modeGreenBtn = document.getElementById('modeGreen');
+  const modeMonoBtn = document.getElementById('modeMono');
+  const torchBtn = document.getElementById('torchBtn');
+  const snapBtn = document.getElementById('snapBtn');
+
+  let running = false;
+  let colorMode = 'green'; // 'green' or 'mono'
+  let videoTrack = null;
+  let torchOn = false;
+  let accumBuffer = null;
+
+  // Offscreen buffer for fast low-light pixel math
+  const procCanvas = document.createElement('canvas');
+  const procCtx = procCanvas.getContext('2d', { willReadFrequently: true });
+
+  gainSlider.addEventListener('input', () => {
+    gainVal.textContent = gainSlider.value + 'x';
+    gainHud.textContent = 'GAIN: ' + gainSlider.value + 'x';
+  });
+
+  gammaSlider.addEventListener('input', () => {
+    gammaVal.textContent = gammaSlider.value;
+  });
+
+  accumSlider.addEventListener('input', () => {
+    accumVal.textContent = accumSlider.value + 'x';
+    boostHud.textContent = 'ACCUM: ' + accumSlider.value + 'F';
+  });
+
+  modeGreenBtn.addEventListener('click', () => {
+    colorMode = 'green';
+    modeGreenBtn.classList.add('active');
+    modeMonoBtn.classList.remove('active');
+    modeHud.textContent = 'MODE: GREEN NV';
+  });
+
+  modeMonoBtn.addEventListener('click', () => {
+    colorMode = 'mono';
+    modeMonoBtn.classList.add('active');
+    modeGreenBtn.classList.remove('active');
+    modeHud.textContent = 'MODE: B&W BOOST';
+  });
+
+  torchBtn.addEventListener('click', async () => {
+    if (!videoTrack) return;
+    try {
+      const caps = videoTrack.getCapabilities ? videoTrack.getCapabilities() : {};
+      if (!caps.torch) {
+        statusText.textContent = 'টর্চ সাপোর্ট নেই';
+        return;
+      }
+      torchOn = !torchOn;
+      await videoTrack.applyConstraints({ advanced: [{ torch: torchOn }] });
+      torchBtn.textContent = torchOn ? 'টর্চ: ON' : 'টর্চ: OFF';
+      torchBtn.classList.toggle('active', torchOn);
+    } catch (e) {
+      statusText.textContent = 'টর্চ চালু হয়নি';
+    }
+  });
+
+  snapBtn.addEventListener('click', () => {
+    if (!running) return;
+    const link = document.createElement('a');
+    link.download = 'nightvision_' + Date.now() + '.png';
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+    statusText.textContent = 'ফটো সেভ হয়েছে';
+  });
+
+  startBtn.addEventListener('click', async () => {
+    try {
+      statusText.textContent = 'ক্যামেরা খুলছে...';
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        }
+      });
+      video.srcObject = stream;
+      videoTrack = stream.getVideoTracks()[0];
+      await video.play();
+
+      // Balanced processing resolution for smooth mobile FPS
+      const w = 640;
+      const h = Math.round((video.videoHeight / video.videoWidth) * w) || 360;
+      procCanvas.width = w;
+      procCanvas.height = h;
+      canvas.width = w;
+      canvas.height = h;
+      accumBuffer = new Float32Array(w * h);
+
+      startBox.style.display = 'none';
+      statusText.textContent = 'LIVE NV ACTIVE';
+      running = true;
+      requestAnimationFrame(processLoop);
+    } catch (err) {
+      statusText.textContent = 'ক্যামেরা পারমিশন দিন';
+      alert('ক্যামেরা চালু করা যায়নি। ব্রাউজার বা অ্যাপ সেটিংস থেকে Camera Permission চালু করুন এবং HTTPS লিংক ব্যবহার করুন।');
+    }
+  });
+
+  let lastTime = performance.now();
+  let frameCount = 0;
+
+  function processLoop(now) {
+    if (!running) return;
+
+    const w = procCanvas.width;
+    const h = procCanvas.height;
+    procCtx.drawImage(video, 0, 0, w, h);
+
+    const frame = procCtx.getImageData(0, 0, w, h);
+    const data = frame.data;
+
+    const gain = parseFloat(gainSlider.value);
+    const gamma = parseFloat(gammaSlider.value);
+    const accumFrames = parseInt(accumSlider.value, 10);
+    const blend = 1 / accumFrames;
+
+    // Precompute gamma lookup table (0..255) for speed
+    const gammaLUT = new Uint8Array(256);
+    for (let i = 0; i < 256; i++) {
+      gammaLUT[i] = Math.min(255, Math.round(Math.pow(i / 255, gamma) * 255));
+    }
+
+    for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+      // Weighted luminance emphasizing green sensor channel (most sensitive in CMOS)
+      const lum = 0.2 * data[i] + 0.7 * data[i + 1] + 0.1 * data[i + 2];
+
+      // Temporal frame accumulation (reduces dark noise & boosts faint light)
+      accumBuffer[p] = accumBuffer[p] * (1 - blend) + lum * blend;
+
+      // Amplify signal
+      let boosted = accumBuffer[p] * gain;
+      if (boosted > 255) boosted = 255;
+
+      // Apply gamma curve
+      const val = gammaLUT[boosted | 0];
+
+      if (colorMode === 'green') {
+        data[i] = val * 0.12;       // Low Red
+        data[i + 1] = val;          // Phosphor Green
+        data[i + 2] = val * 0.22;   // Slight Cyan tint
+      } else {
+        data[i] = val;
+        data[i + 1] = val;
+        data[i + 2] = val;
+      }
+      data[i + 3] = 255;
+    }
+
+    ctx.putImageData(frame, 0, 0);
+
+    frameCount++;
+    if (now - lastTime >= 1000) {
+      fpsHud.textContent = 'FPS: ' + frameCount;
+      frameCount = 0;
+      lastTime = now;
+    }
+
+    requestAnimationFrame(processLoop);
+  }
+</script>
+</body>
+</html>
